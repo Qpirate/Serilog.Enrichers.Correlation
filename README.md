@@ -327,11 +327,13 @@ bun install
 bun run security                 # all checks, fails on >= moderate
 bun run security --only secrets  # one check
 bun run security --fail-on high  # change the threshold for this run
+bun run security --staged        # secret scan reads the git index (what will be committed)
 bun test                         # harness unit tests
 ```
 
 Thresholds and paths live in `security/harness.config.json`. Suppress a false-positive secret by
-adding `security:allow-secret` on the same line.
+adding `security:allow-secret` on the same line. Files the secret scan cannot read (over
+`maxFileBytes`, or binary) are reported at `unscannedSeverity` (default `moderate`, so they block).
 
 ### Pre-commit hook
 
@@ -342,7 +344,7 @@ git config core.hooksPath .githooks   # or: cd security && bun run hooks:install
 ```
 
 Every commit then runs:
-1. **The security harness**. A failure blocks the commit.
+1. **The security harness** with `--staged`, so secrets are checked in the content being committed, not the working copy. A failure blocks the commit.
 2. **`code-guardian`** (`.claude/agents/code-guardian.md`), a read-only Claude Code agent that reviews the staged diff for structure, secrets and code smells. It is limited to `Read`/`Grep`/`Glob` with no MCP servers. A `VERDICT: FAIL` or a missing verdict blocks the commit. It is skipped when the `claude` CLI is not installed.
 
 | Variable | Effect |

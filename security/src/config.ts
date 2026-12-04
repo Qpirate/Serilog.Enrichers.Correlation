@@ -20,6 +20,9 @@ export interface HarnessConfig {
     maxFileBytes: number;
     allowPaths: string[];
     allowMarker: string;
+    unscannedSeverity: Severity;
+    /** Runtime only (--staged): scan the git index instead of the working tree. */
+    staged: boolean;
   };
 }
 
@@ -46,6 +49,7 @@ const SHAPE: Record<string, FieldType> = {
   "secrets.maxFileBytes": "number",
   "secrets.allowPaths": "string[]",
   "secrets.allowMarker": "string",
+  "secrets.unscannedSeverity": "string",
 };
 
 function matches(value: unknown, type: FieldType): boolean {
@@ -89,6 +93,10 @@ export async function loadConfig(configPath: string): Promise<HarnessConfig> {
       sgConfig: at(raw.rules.sgConfig),
       paths: raw.rules.paths.map(at),
     },
-    secrets: { ...raw.secrets },
+    secrets: {
+      ...raw.secrets,
+      unscannedSeverity: requireSeverity(raw.secrets.unscannedSeverity, "secrets.unscannedSeverity"),
+      staged: false,
+    },
   };
 }

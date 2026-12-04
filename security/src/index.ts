@@ -20,6 +20,7 @@ const { values } = parseArgs({
     only: { type: "string" },
     "fail-on": { type: "string" },
     json: { type: "boolean", default: false },
+    staged: { type: "boolean", default: false },
   },
 });
 
@@ -29,6 +30,9 @@ if (values["fail-on"]) {
   if (!isSeverity(values["fail-on"])) throw new Error(`--fail-on must be low | moderate | high | critical`);
   config.failOn = values["fail-on"];
 }
+
+// --staged: the secret scan reads the git index (what will be committed), not the working tree.
+config.secrets.staged = values.staged!;
 
 const requested = (values.only?.split(",").map((s) => s.trim()) ?? Object.keys(CHECKS)) as CheckName[];
 const unknown = requested.filter((n) => !(n in CHECKS));

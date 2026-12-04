@@ -32,7 +32,7 @@ if [ ! -d security/node_modules ]; then
 fi
 
 echo "pre-commit: running security harness..."
-if ! (cd security && bun run --silent security); then
+if ! (cd security && bun run --silent security --staged); then
   echo "pre-commit: security harness FAILED. Fix the findings above or bypass with --no-verify." >&2
   exit 1
 fi

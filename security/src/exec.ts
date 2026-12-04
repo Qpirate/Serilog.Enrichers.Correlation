@@ -4,17 +4,34 @@ export interface ExecResult {
   stderr: string;
 }
 
-/** Runs a process to completion. Throws only when the binary cannot be started. */
-export async function exec(cmd: string[], cwd: string): Promise<ExecResult> {
-  const proc = Bun.spawn(cmd, { cwd, stdout: "pipe", stderr: "pipe" });
+export interface ExecRawResult {
+  exitCode: number;
+  stdout: Uint8Array;
+  stderr: string;
+}
+
+/** Runs a process to completion with raw stdout. Throws only when the binary cannot be started. */
+export async function execRaw(cmd: string[], cwd: string, stdin?: string): Promise<ExecRawResult> {
+  const proc = Bun.spawn(cmd, {
+    cwd,
+    stdin: stdin === undefined ? "ignore" : new TextEncoder().encode(stdin),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
 
   const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
+    new Response(proc.stdout).arrayBuffer(),
     new Response(proc.stderr).text(),
     proc.exited,
   ]);
 
-  return { exitCode, stdout, stderr };
+  return { exitCode, stdout: new Uint8Array(stdout), stderr };
+}
+
+/** Runs a process to completion with text stdout. Throws only when the binary cannot be started. */
+export async function exec(cmd: string[], cwd: string, stdin?: string): Promise<ExecResult> {
+  const result = await execRaw(cmd, cwd, stdin);
+  return { ...result, stdout: new TextDecoder().decode(result.stdout) };
 }
 
 /** Pulls the JSON document out of output that may carry restore warnings around it. */

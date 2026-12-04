@@ -17,6 +17,7 @@
     "enabled": true,
     "maxFileBytes": 1048576,
     "allowPaths": [],
-    "allowMarker": "security:allow-secret"
+    "allowMarker": "security:allow-secret",
+    "unscannedSeverity": "moderate"
   }
 }
