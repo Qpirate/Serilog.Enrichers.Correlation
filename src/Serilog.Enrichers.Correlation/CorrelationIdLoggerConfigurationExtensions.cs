@@ -28,11 +28,10 @@ namespace Serilog
 				: enrichmentConfiguration.With<CorrelationIdEnricher>();
 		}
 
+		[Obsolete("headerKey was never read by CorrelationIdEnricher. Use WithCorrelationIdHeader(headerKey) to take the id from a header, or WithCorrelationId() for the W3C trace-id.")]
 		public static LoggerConfiguration WithCorrelationId(this LoggerEnrichmentConfiguration enrichmentConfiguration, string headerKey)
 		{
-			return enrichmentConfiguration == null
-				? throw new ArgumentNullException(nameof(enrichmentConfiguration))
-				: enrichmentConfiguration.With(new CorrelationIdEnricher(headerKey));
+			return enrichmentConfiguration.WithCorrelationId();
 		}
 
 		public static LoggerConfiguration WithCorrelationIdHeader(

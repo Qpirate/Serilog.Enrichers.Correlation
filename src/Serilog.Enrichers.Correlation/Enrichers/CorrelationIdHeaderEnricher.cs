@@ -1,13 +1,16 @@
 ﻿using Microsoft.AspNetCore.Http;
 using Serilog.Core;
 using Serilog.Events;
-using System.Linq;
 
 namespace Serilog.Enrichers
 {
+	/// <summary>
+	/// Sets <c>CorrelationId</c> from a caller-supplied header (e.g. <c>x-correlation-id</c>) when it is
+	/// present and well-formed, otherwise from the request's W3C trace-id. The chosen value is echoed
+	/// on the response header while the response has not started.
+	/// </summary>
 	public class CorrelationIdHeaderEnricher : ILogEventEnricher
 	{
-
 		private readonly string _headerKey;
 		private readonly IHttpContextAccessor _contextAccessor;
 
@@ -23,41 +26,44 @@ namespace Serilog.Enrichers
 
 		public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
 		{
-			if (_contextAccessor.HttpContext == null)
+			HttpContext httpContext = _contextAccessor.HttpContext;
+			if (httpContext == null)
 				return;
 
-			string correlationId = GetCorrelationId(logEvent);
+			string traceId = W3CTraceContext.GetTraceId(logEvent);
+			string spanId = W3CTraceContext.GetSpanId(logEvent);
 
-			logEvent.AddOrUpdateProperty(new("SpanId", new ScalarValue(logEvent.SpanId)));
-			logEvent.AddOrUpdateProperty(new("TraceId", new ScalarValue(logEvent.TraceId)));
-			logEvent.AddOrUpdateProperty(new("CorrelationId", new ScalarValue(correlationId)));
+			W3CTraceContext.AddTraceProperties(logEvent, traceId, spanId);
+
+			string correlationId = GetSuppliedCorrelationId(httpContext)
+				?? traceId
+				?? httpContext.TraceIdentifier;
+
+			EchoToResponse(httpContext.Response, correlationId);
+
+			W3CTraceContext.AddCorrelationId(logEvent, correlationId);
 		}
 
-		private string GetCorrelationId(LogEvent logEvent)
+		/// <summary>
+		/// Inbound request header first, then a value already echoed on the response. Both are
+		/// untrusted input, so anything failing <see cref="CorrelationIdValidator"/> is discarded.
+		/// </summary>
+		private string GetSuppliedCorrelationId(HttpContext httpContext)
 		{
-			string header = string.Empty;
+			string requestValue = httpContext.Request.Headers[_headerKey].ToString();
+			if (CorrelationIdValidator.IsValid(requestValue))
+				return requestValue;
 
-			if (_contextAccessor.HttpContext.Request.Headers.TryGetValue(_headerKey, out Microsoft.Extensions.Primitives.StringValues values))
-			{
-				header = values.FirstOrDefault();
-			}
-			else if (_contextAccessor.HttpContext.Response.Headers.TryGetValue(_headerKey, out values))
-			{
-				header = values.FirstOrDefault();
-			}
+			string responseValue = httpContext.Response.Headers[_headerKey].ToString();
+			return CorrelationIdValidator.IsValid(responseValue) ? responseValue : null;
+		}
 
-			string key = $"{logEvent.TraceId}-{logEvent.SpanId}";
+		private void EchoToResponse(HttpResponse response, string correlationId)
+		{
+			if (response.HasStarted || response.Headers.IsReadOnly || response.Headers.ContainsKey(_headerKey))
+				return;
 
-			string correlationId = string.IsNullOrEmpty(header)
-									? key
-									: header;
-
-			if (!_contextAccessor.HttpContext.Response.Headers.ContainsKey(_headerKey) && !_contextAccessor.HttpContext.Response.Headers.IsReadOnly)
-			{
-				_contextAccessor.HttpContext.Response.Headers.Add(_headerKey, correlationId);
-			}
-
-			return correlationId;
+			response.Headers[_headerKey] = correlationId;
 		}
 	}
 }

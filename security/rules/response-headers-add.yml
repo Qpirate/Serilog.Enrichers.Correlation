@@ -1,0 +1,6 @@
+id: response-headers-add
+language: csharp
+severity: error
+message: "IHeaderDictionary.Add throws on duplicate keys and once the response has started. Use the indexer guarded by Response.HasStarted."
+rule:
+  pattern: $CTX.Response.Headers.Add($$$ARGS)

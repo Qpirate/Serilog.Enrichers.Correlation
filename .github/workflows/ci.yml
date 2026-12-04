@@ -1,3 +1,4 @@
+name: CI
 
 on:
   push:
@@ -7,17 +8,35 @@ on:
     branches:
     - master
 
+permissions:
+  contents: read
+
 jobs:
+  security:
+    uses: ./.github/workflows/security.yml
+
   build:
+    name: Build and test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
     - name: Checkout
-      uses: actions/checkout@v2
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: |
+          8.0.x
+          9.0.x
+          10.0.x
+
     - name: Build
-      working-directory: ./src/Serilog.Enrichers.Correlation
-      run: dotnet build --configuration Release
+      run: dotnet build Serilog.Enrichers.Correlation.sln --configuration Release
+
     - name: Test
-      working-directory: ./src/Serilog.Enrichers.Correlation.Tests
-      run: dotnet test
-#      run: dotnet test --logger trx --results-directory ../../test-results/ --collect "Code coverage"
+      run: dotnet test Serilog.Enrichers.Correlation.sln --configuration Release --no-build
+
+    # Catches packaging breaks (e.g. a missing readme) before a release tag does.
+    - name: Pack
+      run: dotnet pack src/Serilog.Enrichers.Correlation --configuration Release --no-build --output ./.nuget

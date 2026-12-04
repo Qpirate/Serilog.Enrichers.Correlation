@@ -1,0 +1,9 @@
+id: empty-catch
+language: csharp
+severity: warning
+message: "Empty catch block swallows the exception. Handle it, log it, or let it propagate."
+rule:
+  kind: block
+  regex: '^\{\s*\}$'
+  inside:
+    kind: catch_clause

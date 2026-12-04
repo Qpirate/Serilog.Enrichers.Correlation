@@ -14,17 +14,16 @@ This upgraded version includes several improvements over the original package:
 
 ### 🚀 Modern .NET Support
 - **Multi-targeting**: Supports .NET 8.0, .NET 9.0, and .NET 10.0
-- **Updated dependencies**: Uses the latest Serilog 4.3.0 and ASP.NET Core packages
+- **Updated dependencies**: Serilog 4.4 and the shared ASP.NET Core framework (`Microsoft.AspNetCore.App`), with no deprecated or vulnerable packages
 
 ### ✨ Enhanced Features
-- **Thread-safe operations**: Improved concurrency handling with `SemaphoreSlim` for reliable multi-threaded scenarios
-- **Distributed tracing integration**: Automatic correlation ID generation from `SpanId` and `TraceId` when available
-- **Flexible correlation ID sources**: Support for both Activity-based tracing and custom HTTP headers
-- **Smart ID generation**: Falls back to GUID generation when distributed tracing is not available
+- **W3C Trace Context**: `CorrelationId` is the 32-hex W3C trace-id of the current `Activity`, so it matches the `traceparent` header, OpenTelemetry, Application Insights and every other tracing backend
+- **Distributed tracing integration**: `TraceId` (32 hex) and `SpanId` (16 hex) are added as properties
+- **Flexible correlation ID sources**: Activity-based tracing, or a caller-supplied HTTP header
+- **Header validation**: inbound correlation headers are validated before they reach logs or response headers (no header/log injection)
 
 ### 🔧 Improved Implementation
-- **Better exception handling**: Exceptions during enrichment are logged as properties instead of causing failures
-- **Optimized performance**: Uses `ConcurrentDictionary` for efficient correlation ID caching
+- **Lock-free**: no shared mutable state, so correlation ids cannot leak between concurrent requests
 - **Enhanced testability**: Comprehensive test coverage with NUnit
 
 ### 📦 New Dependency Injection Support
@@ -127,7 +126,7 @@ builder.Services.AddSerilog((services, lc) => lc
 
 ### 1. WithCorrelationId()
 
-Generates correlation IDs using distributed tracing (Activity SpanId and TraceId) or creates a GUID if tracing is unavailable.
+Sets `CorrelationId` to the W3C trace-id of the current `Activity`.
 
 **Usage:**
 
@@ -137,16 +136,14 @@ Generates correlation IDs using distributed tracing (Activity SpanId and TraceId
 
 // In IServiceCollection
 services.WithCorrelationId();
-
-// With custom header key
-.Enrich.WithCorrelationId("x-request-id")
 ```
 
+> `WithCorrelationId(string headerKey)` is obsolete: the key was never read. Use `WithCorrelationIdHeader(headerKey)`.
+
 **Features:**
-- Automatically extracts SpanId and TraceId from the current Activity
-- Thread-safe correlation ID management
-- Persistent correlation IDs across async operations
-- Falls back to GUID generation when distributed tracing is not available
+- `CorrelationId` = `Activity.Current.TraceId` (32 lowercase hex), identical across every service in the trace
+- Adds `TraceId` and `SpanId` properties in W3C hex format
+- Outside any trace (e.g. a console app with no `Activity`), falls back to a random W3C-format id that is stable for the life of the enricher
 
 ### 2. WithCorrelationIdHeader()
 
@@ -167,31 +164,28 @@ services.WithCorrelationIdHeader("x-correlation-id");
 
 **Features:**
 - Reads correlation ID from incoming request headers
-- Automatically adds correlation ID to response headers
-- Falls back to SpanId-TraceId if no header is present
+- Echoes the correlation ID on the response header while the response has not started
+- Falls back to the W3C trace-id if no valid header is present
 - Configurable header key
 
 ## How It Works
 
-### Correlation ID Generation Strategy
+### Correlation ID Resolution
 
-1. **HTTP Header** (when using `WithCorrelationIdHeader`):
-   - First checks the incoming request for the specified header
-   - If not found, checks the response headers
-   
-2. **Distributed Tracing** (when using `WithCorrelationId`):
-   - Extracts `SpanId` and `TraceId` from the current `LogEvent`
-   - Combines them as `{SpanId}-{TraceId}`
-   
+1. **HTTP Header** (`WithCorrelationIdHeader` only):
+   - The configured request header, then the same header already echoed on the response
+   - Accepted only if it is 1–128 characters of `A-Z a-z 0-9 - _ . :`. Anything else (CR/LF, spaces, markup) is ignored
+2. **W3C trace-id**:
+   - `LogEvent.TraceId`, else `Activity.Current.TraceId`, as 32 lowercase hex characters
+   - ASP.NET Core reads an inbound `traceparent` header automatically, so upstream and downstream services share the id
 3. **Fallback**:
-   - Generates a new GUID if no correlation ID is available
+   - `WithCorrelationIdHeader`: `HttpContext.TraceIdentifier`
+   - `WithCorrelationId`: a random W3C-format id, fixed per enricher instance
 
 ### Thread Safety
 
-The enrichers use:
-- `SemaphoreSlim` for controlled concurrent access
-- `ConcurrentDictionary` for efficient correlation ID caching
-- Proper async/await patterns in tests to verify multi-threaded behavior
+The enrichers hold no mutable state and take no locks. Every value is derived from the log event,
+the ambient `Activity` or the current `HttpContext`.
 
 ## Configuration Examples
 
@@ -242,8 +236,8 @@ outputTemplate: "[{Timestamp:HH:mm:ss} {CorrelationId} {Level:u3}] {Message:lj}{
 This will output logs like:
 
 ```
-[14:32:45 abc123-def456 INF] Processing weather forecast request
-[14:32:45 abc123-def456 INF] Weather forecast returned successfully
+[14:32:45 4bf92f3577b34da6a3ce929d0e0e4736 INF] Processing weather forecast request
+[14:32:45 4bf92f3577b34da6a3ce929d0e0e4736 INF] Weather forecast returned successfully
 ```
 
 ## Testing
@@ -310,12 +304,56 @@ The public API remains largely compatible:
 ## Requirements
 
 - .NET 8.0, .NET 9.0, or .NET 10.0
-- Serilog 4.3.0 or later
-- Microsoft.AspNetCore.Http 2.3.0 or later (for ASP.NET Core scenarios)
+- Serilog 4.4.2 or later
+- The ASP.NET Core shared framework (`Microsoft.AspNetCore.App`), referenced automatically
 
 ## Contributing
 
 Contributions are welcome! Please feel free to submit issues, fork the repository, and send pull requests.
+
+### Security harness
+
+`security/` is a [Bun](https://bun.sh) harness that runs three checks:
+
+| Check | What it does |
+|-------|--------------|
+| `nuget` | `dotnet list package --vulnerable` / `--deprecated` (including transitive packages) |
+| `rules` | [ast-grep](https://ast-grep.github.io) rules in `security/rules/`: unsafe header writes, sync-over-async, swallowed exceptions, insecure deserialisation |
+| `secrets` | Scans every tracked and untracked (non-ignored) file for keys, tokens and credentialed connection strings |
+
+```bash
+cd security
+bun install
+bun run security                 # all checks, fails on >= moderate
+bun run security --only secrets  # one check
+bun run security --fail-on high  # change the threshold for this run
+bun run security --staged        # secret scan reads the git index (what will be committed)
+bun test                         # harness unit tests
+```
+
+Thresholds and paths live in `security/harness.config.json`. Suppress a false-positive secret by
+adding `security:allow-secret` on the same line. Files the secret scan cannot read (over
+`maxFileBytes`, or binary) are reported at `unscannedSeverity` (default `moderate`, so they block).
+
+### Pre-commit hook
+
+Enable it once per clone:
+
+```bash
+git config core.hooksPath .githooks   # or: cd security && bun run hooks:install
+```
+
+Every commit then runs:
+1. **The security harness** with `--staged`, so secrets are checked in the content being committed, not the working copy. A failure blocks the commit.
+2. **`code-guardian`** (`.claude/agents/code-guardian.md`), a read-only Claude Code agent that reviews the staged diff for structure, secrets and code smells. It is limited to `Read`/`Grep`/`Glob` with no MCP servers. A `VERDICT: FAIL` or a missing verdict blocks the commit. It is skipped when the `claude` CLI is not installed.
+
+| Variable | Effect |
+|----------|--------|
+| `CODE_GUARDIAN=off` | Skip the agent review (harness still runs) |
+| `CODE_GUARDIAN_REQUIRED=1` | Fail when the `claude` CLI is missing instead of skipping |
+| `CODE_GUARDIAN_MODEL=<model>` | Override the agent's model |
+
+Emergency bypass: `git commit --no-verify`.
 
 ## License
 

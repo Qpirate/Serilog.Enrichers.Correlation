@@ -17,14 +17,14 @@ namespace Serilog.Tests
 				.WriteTo.Sink(new DelegateSink.DelegatingSink(e => { }))
 				.CreateLogger();
 
-			Assert.DoesNotThrow(() => logger.Information("LOG"));
+			Assert.That(() => logger.Information("LOG"), Throws.Nothing);
 		}
 
 		[Test]
 		public void WithCorrelationId_WhenLoggerEnrichmentConfigurationIsNull_ShouldThrowArgumentNullException()
 		{
 			LoggerEnrichmentConfiguration configuration = null;
-			Assert.Throws<ArgumentNullException>(() => configuration.WithCorrelationId());
+			Assert.That(() => configuration.WithCorrelationId(), Throws.ArgumentNullException);
 		}
 
 		[Test]
@@ -35,14 +35,14 @@ namespace Serilog.Tests
 				.WriteTo.Sink(new DelegateSink.DelegatingSink(e => { }))
 				.CreateLogger();
 
-			Assert.DoesNotThrow(() => logger.Information("LOG"));
+			Assert.That(() => logger.Information("LOG"), Throws.Nothing);
 		}
 
 		[Test]
 		public void WithCorrelationIdHeader_WhenLoggerEnrichmentConfigurationIsNull_ShouldThrowArgumentNullException()
 		{
 			LoggerEnrichmentConfiguration configuration = null;
-			Assert.Throws<ArgumentNullException>(() => configuration.WithCorrelationIdHeader());
+			Assert.That(() => configuration.WithCorrelationIdHeader(), Throws.ArgumentNullException);
 		}
 	}
 }

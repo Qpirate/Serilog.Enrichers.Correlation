@@ -1,0 +1,9 @@
+id: newtonsoft-type-name-handling
+language: csharp
+severity: error
+message: "TypeNameHandling other than None allows deserialisation gadget attacks."
+rule:
+  pattern: TypeNameHandling.$MODE
+constraints:
+  MODE:
+    regex: '^(All|Auto|Objects|Arrays)$'

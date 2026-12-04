@@ -1,0 +1,6 @@
+id: binary-formatter
+language: csharp
+severity: error
+message: "BinaryFormatter is insecure (arbitrary code execution on deserialisation) and removed in .NET 9."
+rule:
+  pattern: new BinaryFormatter($$$)
