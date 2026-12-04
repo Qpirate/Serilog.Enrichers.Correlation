@@ -1,0 +1,6 @@
+id: manual-httpcontextaccessor
+language: csharp
+severity: hint
+message: "new HttpContextAccessor() bypasses DI. Acceptable only where no container exists (Serilog fluent config); prefer an injected IHttpContextAccessor."
+rule:
+  pattern: new HttpContextAccessor()

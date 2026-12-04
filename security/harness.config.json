@@ -1,0 +1,22 @@
+{
+  "$comment": "Paths are relative to this file. failOn: findings at or above this severity fail the run (low | moderate | high | critical).",
+  "repoRoot": "..",
+  "failOn": "moderate",
+  "nuget": {
+    "enabled": true,
+    "target": "../Serilog.Enrichers.Correlation.sln",
+    "includeTransitive": true,
+    "deprecatedSeverity": "moderate"
+  },
+  "rules": {
+    "enabled": true,
+    "sgConfig": "sgconfig.yml",
+    "paths": ["../src", "../samples"]
+  },
+  "secrets": {
+    "enabled": true,
+    "maxFileBytes": 1048576,
+    "allowPaths": [],
+    "allowMarker": "security:allow-secret"
+  }
+}

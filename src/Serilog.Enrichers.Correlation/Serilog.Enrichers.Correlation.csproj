@@ -6,7 +6,9 @@
 		<TargetFrameworks>net8.0;net9.0;net10.0;</TargetFrameworks>
 		<IncludeSymbols>True</IncludeSymbols>
 		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
-		<PackageReadmeFile>readme.md</PackageReadmeFile>
+		<!-- Release builds override this from the git tag (/p:Version); this keeps local packs on the right line. -->
+		<VersionPrefix>0.1.0</VersionPrefix>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
 		<RepositoryUrl>https://github.com/Qpirate/Serilog.Enrichers.Correlation</RepositoryUrl>
 		<RepositoryType>git</RepositoryType>
 		<PackageId>QPirate.Serilog.Enrichers.Correlation</PackageId>
@@ -17,11 +19,11 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Microsoft.AspNetCore.Http" Version="2.3.0" />
-		<PackageReference Include="Serilog" Version="4.3.0" />
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<PackageReference Include="Serilog" Version="4.4.2" />
 	</ItemGroup>
 	<ItemGroup>
-		<None Include="..\..\readme.md" Pack="true" PackagePath="\" />
+		<None Include="..\..\README.md" Pack="true" PackagePath="\" />
 		<InternalsVisibleTo Include="Serilog.Enrichers.Correlation.Tests" />
 	</ItemGroup>
 

@@ -1,0 +1,9 @@
+id: sync-over-async
+language: csharp
+severity: warning
+message: "Blocking on a task (.Result / .Wait() / GetAwaiter().GetResult()) risks thread-pool starvation and deadlocks. Await it, or remove the lock."
+rule:
+  any:
+    - pattern: $T.GetAwaiter().GetResult()
+    - pattern: $T.Wait()
+    - pattern: $T.Result

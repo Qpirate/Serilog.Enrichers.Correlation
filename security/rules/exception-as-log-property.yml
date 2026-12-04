@@ -1,0 +1,9 @@
+id: exception-as-log-property
+language: csharp
+severity: warning
+message: "Writing an exception object into a log property leaks stack traces into structured logs and hides the failure. Let Serilog's SelfLog handle enricher failures."
+rule:
+  pattern: new ScalarValue($EX)
+  inside:
+    kind: catch_clause
+    stopBy: end
